@@ -324,6 +324,7 @@ if(SPLMETER_BUILD_TESTS)
         Tests/RewSequencerTests.cpp
         Tests/RewRunResultsTests.cpp
         Tests/NoiseRatingTests.cpp
+        Tests/OctaveBandBankTests.cpp
     )
 
     target_include_directories(SPLMeterTests PRIVATE Source)
