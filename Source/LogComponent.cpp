@@ -293,9 +293,11 @@ void LogComponent::resized()
                                 static_cast<int> (plotCentreY + 64.0f),
                                 28, 28);
 
-        // X-axis zoom button: centred horizontally in the bottom margin
+        // X-axis zoom button: centred horizontally in the time-label row
+        // (bottom + 26 … 48). The FFT frequency labels use bottom + 6 … 26, and
+        // the time ticks sit at 0/20/40/60/80/100 %, leaving the centre free.
         xZoomButton_.setBounds (static_cast<int> (plotCentreX - 14.0f),
-                                static_cast<int> (plotBottom + 8.0f),
+                                static_cast<int> (plotBottom + 22.0f),
                                 28, 28);
 
         // Right Y-axis zoom button: just below the rotated unit label
@@ -612,9 +614,13 @@ void LogComponent::paint (juce::Graphics& g)
             juce::int64 ts = tMin + static_cast<juce::int64>(frac * durationMs);
             juce::String label = juce::Time (ts).toString (false, true, true, false);
             g.drawHorizontalLine (static_cast<int>(plot.getBottom()), x - 1.0f, x + 1.0f);
-            g.drawText (label, static_cast<int>(x) - 70,
-                        static_cast<int>(plot.getBottom()) + 26,
-                        140, 22, juce::Justification::centred, false);
+            const juce::Rectangle<int> labelBox (static_cast<int>(x) - 70,
+                                                 static_cast<int>(plot.getBottom()) + 26, 140, 22);
+            // In narrow windows a label next to the centre would run into the zoom button
+            const int textW = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label);
+            if (labelBox.withSizeKeepingCentre (textW + 8, 22).intersects (xZoomButton_.getBounds()))
+                continue;
+            g.drawText (label, labelBox, juce::Justification::centred, false);
         }
     }
 
@@ -1460,9 +1466,22 @@ void LogComponent::drawFftOverlay (juce::Graphics& g, const juce::Rectangle<floa
             juce::String label = freq < 1000.f
                                  ? juce::String (static_cast<int> (freq))
                                  : juce::String (static_cast<int> (freq / 1000.f)) + "k";
-            g.drawText (label,
-                        static_cast<int> (x) - 20, static_cast<int> (plot.getBottom()) + 6,
-                        40, 20, juce::Justification::centred, false);
+            // Keep the edge labels inside the plot width: "20k" would otherwise
+            // run into the "Hz" unit, the lowest label into the left axis labels
+            auto box = juce::Rectangle<int> (static_cast<int> (x) - 20,
+                                             static_cast<int> (plot.getBottom()) + 6, 40, 20);
+            auto just = juce::Justification::centred;
+            if (box.getRight() > static_cast<int> (plot.getRight()))
+            {
+                box  = box.withRightX (static_cast<int> (plot.getRight()));
+                just = juce::Justification::centredRight;
+            }
+            else if (box.getX() < static_cast<int> (plot.getX()))
+            {
+                box  = box.withX (static_cast<int> (plot.getX()));
+                just = juce::Justification::centredLeft;
+            }
+            g.drawText (label, box, just, false);
         }
 
         // "Hz" axis unit at the far right
