@@ -203,6 +203,7 @@ void SPLMeterAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     rewFastA_ = rewSlowC_ = 0.0;
     aWeightL.prepare (sampleRate);
     cWeightL.prepare (sampleRate);
+    kWeightL.prepare (sampleRate);
     roughnessEst.prepare (sampleRate);
     sharpnessEst.prepare (sampleRate);
     fluctuationEst.prepare (sampleRate);
@@ -214,7 +215,7 @@ void SPLMeterAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
 
     rawPeak = aPeak = cPeak = rawPeakHeld = aPeakHeld = cPeakHeld = 0.0f;
     peakHoldCounterRaw = peakHoldCounterA = peakHoldCounterC = 0;
-    rmsSmoothedRaw = rmsSmoothedA = rmsSmoothedC = 0.0;
+    rmsSmoothedRaw = rmsSmoothedA = rmsSmoothedC = rmsSmoothedK = 0.0;
 
     const int timeWeightIndex = static_cast<int> (apvts.getRawParameterValue ("splTimeWeight")->load());
     const double tau = (timeWeightIndex == 0) ? 0.125 : 1.0;
@@ -333,7 +334,7 @@ void SPLMeterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const double tau = (timeWeightIndex == 0) ? 0.125 : 1.0;
         rmsAlpha = 1.0 - std::exp (-1.0 / (tau * currentSampleRate));
         prevTimeWeightIndex = timeWeightIndex;
-        rmsSmoothedRaw = rmsSmoothedA = rmsSmoothedC = 0.0;
+        rmsSmoothedRaw = rmsSmoothedA = rmsSmoothedC = rmsSmoothedK = 0.0;
         rawPeak = aPeak = cPeak = rawPeakHeld = aPeakHeld = cPeakHeld = 0.0f;
         peakHoldCounterRaw = peakHoldCounterA = peakHoldCounterC = 0;
         octBank_.resetMeanSquares();
@@ -621,6 +622,7 @@ void SPLMeterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
         float aSample = aWeightL.processSample (raw);
         float cSample = cWeightL.processSample (raw);
+        float kSample = kWeightL.processSample (raw);
 
         // Octave bands for NC/NR: the filters always run so they stay settled;
         // the smoothed mean squares hold while metering is paused
@@ -685,6 +687,7 @@ void SPLMeterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             rmsSmoothedRaw += rmsAlpha * (static_cast<double> (raw)     * raw     - rmsSmoothedRaw);
             rmsSmoothedA   += rmsAlpha * (static_cast<double> (aSample) * aSample - rmsSmoothedA);
             rmsSmoothedC   += rmsAlpha * (static_cast<double> (cSample) * cSample - rmsSmoothedC);
+            rmsSmoothedK   += rmsAlpha * (static_cast<double> (kSample) * kSample - rmsSmoothedK);
 
             if (++logSampleCounter >= logIntervalSamples)
             {
@@ -811,6 +814,7 @@ void SPLMeterAudioProcessor::pushLogEntry (float rawPk, float aPk, float cPk,
     e.rmsSPL       = linearToDBFS (rawRms) + calOffset;
     e.rmsDBASPL    = linearToDBFS (aRms)   + calOffset;
     e.rmsDBCSPL    = linearToDBFS (cRms)   + calOffset;
+    e.rmsDBKSPL    = linearToDBFS (static_cast<float> (std::sqrt (rmsSmoothedK))) + calOffset;
 
     // NIOSH REL: accumulate noise-dose contribution for this 125 ms tick.
     // Criterion 85 dB(A) for 8 h, 3 dB exchange rate, 80 dB(A) threshold.

@@ -57,6 +57,7 @@ private:
     juce::ToggleButton splVisButton          { "dB SPL"     };
     juce::ToggleButton dbaVisButton          { "dBA SPL"    };
     juce::ToggleButton dbcVisButton          { "dBC SPL"    };
+    juce::ToggleButton dbkVisButton          { "dBK SPL"    };
     juce::ToggleButton roughnessVisButton      { "Roughness"  };
     juce::ToggleButton fluctuationVisButton    { "Fluctuation" };
     juce::ToggleButton sharpnessVisButton      { "Sharpness"  };
@@ -158,6 +159,7 @@ private:
     static const juce::Colour colPeakDBA;
     static const juce::Colour colRmsDBA;
     static const juce::Colour colPeakDBC;
+    static const juce::Colour colDBK;
     static const juce::Colour colRmsDBC;
 
     // Colours - psychoacoustic series

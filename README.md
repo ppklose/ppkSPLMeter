@@ -20,7 +20,8 @@ A professional Sound Pressure Level (SPL) meter built with JUCE, available as a 
 - Large horizontal bargraph meter (20–130 dB SPL scale)
 - Numeric SPL readout with peak-hold indicator
 - **Basic / Advanced mode** toggle — Basic shows only the SPL meter; Advanced adds the full log plot and psychoacoustic overlay
-- Time-series **log plot** with per-series visibility toggles (Left y-axis: dB / dB(A) / dB(C))
+- Time-series **log plot** with per-series visibility toggles (Left y-axis: dB / dB(A) / dB(C) / dB(K))
+- **K-weighted SPL** (`dBK SPL`) on the left axis: ITU-R BS.1770 K filter (high shelf + RLB high-pass, designed for any sample rate), normalised to 0 dB at 1 kHz like A and C, so a 1 kHz calibrator reads the same in every weighting; FAST/SLOW time-weighted. Note: BS.1770 itself leaves +0.69 dB at 997 Hz and subtracts 0.691 in LKFS — dBK SPL is not LUFS
 - Selectable psychoacoustic overlay on the right y-axis: Roughness, Fluctuation Strength, Sharpness, Specific Loudness, Psychoacoustic Annoyance, Impulsiveness, Tonality, Bass LCeq-LAeq, NC, NR
 
 ### SoundDetective
@@ -348,6 +349,7 @@ GitHub Actions workflows build the standalone for macOS and Windows on every pus
 
 | Reference | Description |
 |---|---|
+| **ITU-R BS.1770** | K-weighting filter (pre-filter shelf + RLB high-pass) used for the dBK SPL series; 48 kHz coefficients verified against Tables 1 and 2. |
 | **IEC 61672-1:2013** | Electroacoustics — Sound level meters. Defines FAST (125 ms) and SLOW (1 s) time weighting and A/C frequency weighting curves. |
 | **ISO 266:1997** | Preferred frequencies — defines the 31 standard 1/3-octave band centre frequencies (20 Hz – 20 kHz). |
 | **Zwicker & Fastl, *Psychoacoustics: Facts and Models* (3rd ed., Springer, 2007)** | Theoretical basis for the Roughness, Sharpness, Fluctuation Strength, Specific Loudness, and Psychoacoustic Annoyance estimators. |
@@ -365,7 +367,8 @@ Sources and verification status of all vibration parameters: [docs/VIBRATION_SPE
 
 ## Changelog
 
-### Unreleased
+### [v3.6.1](https://github.com/ppklose/ppkSPLMeter/releases/tag/v3.6.1)
+- **K-weighted SPL** (`dBK SPL`) as a new left-axis timeline series — ITU-R BS.1770 K filter normalised to 0 dB at 1 kHz, FAST/SLOW weighted; the left-axis checkboxes are now five columns (dB SPL, dBA, dBC, dBK, vibration)
 - **Noise Criterion (NC) and Noise Rating (NR)** in the top readout row (`NC 34 | NR 37`), from the octave-band Leq over the log window, with tooltips listing band levels and the governing band — see [Noise Criterion (NC) and Noise Rating (NR)](#noise-criterion-nc-and-noise-rating-nr)
 - New **octave-band filter bank** (31.5 Hz – 8 kHz, IEC 61260-1 base 10) on the calibrated mic mix
 - **NC / NR timeline metrics** on the right axis; the metric buttons are now two rows of five

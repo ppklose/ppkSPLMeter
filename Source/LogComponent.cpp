@@ -13,6 +13,7 @@ const juce::Colour LogComponent::colPeakDBA  { 0xffff9500 };  // orange
 const juce::Colour LogComponent::colRmsDBA   { 0xffbf5af2 };  // purple
 const juce::Colour LogComponent::colPeakDBC  { 0xffff2d55 };  // red
 const juce::Colour LogComponent::colRmsDBC   { 0xffffe620 };  // yellow
+const juce::Colour LogComponent::colDBK      { 0xffb4e33d };  // chartreuse
 
 // Psychoacoustic series colours
 const juce::Colour LogComponent::colRoughness      { 0xff00c7be };  // teal
@@ -69,6 +70,9 @@ LogComponent::LogComponent (SPLMeterAudioProcessor& p)
     setupVisBtn (splVisButton, colPeakSPL, false);
     setupVisBtn (dbaVisButton, colPeakDBA, true);
     setupVisBtn (dbcVisButton, colPeakDBC, false);
+    setupVisBtn (dbkVisButton, colDBK,     false);
+    dbkVisButton.setTooltip ("K-weighted SPL (ITU-R BS.1770 K filter, normalised to 0 dB at 1 kHz), "
+                             "FAST/SLOW time-weighted like dB SPL / dBA / dBC");
 
     // Psychoacoustic visibility checkboxes (radio-button behaviour)
     auto setupPsychoBtn = [this] (juce::ToggleButton& btn, juce::Colour colour,
@@ -130,6 +134,7 @@ LogComponent::LogComponent (SPLMeterAudioProcessor& p)
     UserPrefs::bind (processor, splVisButton, "logShowSPL");
     UserPrefs::bind (processor, dbaVisButton, "logShowDBA");
     UserPrefs::bind (processor, dbcVisButton, "logShowDBC");
+    UserPrefs::bind (processor, dbkVisButton, "logShowDBK");
 
     auto ui = processor.getUiState();
     fftEnabled_ = ui.getProperty ("logFftEnabled", false);
@@ -228,7 +233,7 @@ void LogComponent::setLightMode (bool light) noexcept
 
     durationLabel.setColour (juce::Label::textColourId, textSecond);
     durationSlider.setColour (juce::Slider::textBoxTextColourId, textPrimary);
-    for (auto* b : { &splVisButton, &dbaVisButton, &dbcVisButton,
+    for (auto* b : { &splVisButton, &dbaVisButton, &dbcVisButton, &dbkVisButton,
                      &vibVisButtons_[0], &vibVisButtons_[1], &vibVisButtons_[2], &vibVisButtons_[3] })
         b->setColour (juce::ToggleButton::textColourId, textPrimary);
     for (auto* b : psychoButtons())
@@ -248,18 +253,18 @@ void LogComponent::resized()
     auto graphBounds = getLocalBounds().reduced (4).withTrimmedBottom (static_cast<int> (controlH));
     const float plotX  = graphBounds.getX() + marginL;
     const float plotW  = graphBounds.getWidth() - marginL - marginR;
-    const float colW   = plotW / 4.0f;
     const float btnY   = graphBounds.getY();
     const float btnH   = 32.0f;
     const float rowGap = 4.0f;
 
-    // Row 1 — SPL series (3 of 4 columns)
-    splVisButton.setBounds (juce::Rectangle<float> (plotX,          btnY, colW, btnH).toNearestInt());
-    dbaVisButton.setBounds (juce::Rectangle<float> (plotX + colW,   btnY, colW, btnH).toNearestInt());
-    dbcVisButton.setBounds (juce::Rectangle<float> (plotX + colW*2, btnY, colW, btnH).toNearestInt());
-    for (int i = 0; i < 4; ++i)   // 4th column: vibration traces
-        vibVisButtons_[i].setBounds (juce::Rectangle<float> (plotX + colW * 3 + colW / 4.0f * i, btnY,
-                                                             colW / 4.0f, btnH).toNearestInt());
+    // Row 1 — SPL series (4 of 5 columns), 5th column: vibration traces
+    const float splW = plotW / 5.0f;
+    juce::ToggleButton* splButtons[] = { &splVisButton, &dbaVisButton, &dbcVisButton, &dbkVisButton };
+    for (int i = 0; i < 4; ++i)
+        splButtons[i]->setBounds (juce::Rectangle<float> (plotX + splW * (float) i, btnY, splW, btnH).toNearestInt());
+    for (int i = 0; i < 4; ++i)
+        vibVisButtons_[i].setBounds (juce::Rectangle<float> (plotX + splW * 4.0f + splW / 4.0f * (float) i, btnY,
+                                                             splW / 4.0f, btnH).toNearestInt());
 
     // Rows 2–3 — psychoacoustic and noise-rating metrics, 5 columns each
     const float row2Y   = btnY + btnH + rowGap;
@@ -288,9 +293,11 @@ void LogComponent::resized()
                                 static_cast<int> (plotCentreY + 64.0f),
                                 28, 28);
 
-        // X-axis zoom button: centred horizontally in the bottom margin
+        // X-axis zoom button: centred horizontally in the time-label row
+        // (bottom + 26 … 48). The FFT frequency labels use bottom + 6 … 26, and
+        // the time ticks sit at 0/20/40/60/80/100 %, leaving the centre free.
         xZoomButton_.setBounds (static_cast<int> (plotCentreX - 14.0f),
-                                static_cast<int> (plotBottom + 8.0f),
+                                static_cast<int> (plotBottom + 22.0f),
                                 28, 28);
 
         // Right Y-axis zoom button: just below the rotated unit label
@@ -607,9 +614,13 @@ void LogComponent::paint (juce::Graphics& g)
             juce::int64 ts = tMin + static_cast<juce::int64>(frac * durationMs);
             juce::String label = juce::Time (ts).toString (false, true, true, false);
             g.drawHorizontalLine (static_cast<int>(plot.getBottom()), x - 1.0f, x + 1.0f);
-            g.drawText (label, static_cast<int>(x) - 70,
-                        static_cast<int>(plot.getBottom()) + 26,
-                        140, 22, juce::Justification::centred, false);
+            const juce::Rectangle<int> labelBox (static_cast<int>(x) - 70,
+                                                 static_cast<int>(plot.getBottom()) + 26, 140, 22);
+            // In narrow windows a label next to the centre would run into the zoom button
+            const int textW = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label);
+            if (labelBox.withSizeKeepingCentre (textW + 8, 22).intersects (xZoomButton_.getBounds()))
+                continue;
+            g.drawText (label, labelBox, juce::Justification::centred, false);
         }
     }
 
@@ -662,6 +673,7 @@ void LogComponent::paint (juce::Graphics& g)
     if (splVisButton.getToggleState()) drawSeries (colPeakSPL, [] (const LogEntry& e) { return e.rmsSPL;    });
     if (dbaVisButton.getToggleState()) drawSeries (colPeakDBA, [] (const LogEntry& e) { return e.rmsDBASPL; });
     if (dbcVisButton.getToggleState()) drawSeries (colPeakDBC, [] (const LogEntry& e) { return e.rmsDBCSPL; });
+    if (dbkVisButton.getToggleState()) drawSeries (colDBK,     [] (const LogEntry& e) { return e.rmsDBKSPL; });
 
     // ---- Selected psychoacoustic metric (right axis) ----
     if (selectedMetric != PsychoMetric::Off)
@@ -1454,9 +1466,22 @@ void LogComponent::drawFftOverlay (juce::Graphics& g, const juce::Rectangle<floa
             juce::String label = freq < 1000.f
                                  ? juce::String (static_cast<int> (freq))
                                  : juce::String (static_cast<int> (freq / 1000.f)) + "k";
-            g.drawText (label,
-                        static_cast<int> (x) - 20, static_cast<int> (plot.getBottom()) + 6,
-                        40, 20, juce::Justification::centred, false);
+            // Keep the edge labels inside the plot width: "20k" would otherwise
+            // run into the "Hz" unit, the lowest label into the left axis labels
+            auto box = juce::Rectangle<int> (static_cast<int> (x) - 20,
+                                             static_cast<int> (plot.getBottom()) + 6, 40, 20);
+            auto just = juce::Justification::centred;
+            if (box.getRight() > static_cast<int> (plot.getRight()))
+            {
+                box  = box.withRightX (static_cast<int> (plot.getRight()));
+                just = juce::Justification::centredRight;
+            }
+            else if (box.getX() < static_cast<int> (plot.getX()))
+            {
+                box  = box.withX (static_cast<int> (plot.getX()));
+                just = juce::Justification::centredLeft;
+            }
+            g.drawText (label, box, just, false);
         }
 
         // "Hz" axis unit at the far right

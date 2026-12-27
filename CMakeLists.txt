@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SPLMeter VERSION 3.6.0)
+project(SPLMeter VERSION 3.6.1)
 
 set(CMAKE_CXX_STANDARD 17)
 
@@ -98,7 +98,7 @@ if(UNIX AND NOT APPLE)
 endif()
 
 juce_add_plugin(SPLMeter
-    VERSION                     3.6.0
+    VERSION                     3.6.1
     PLUGIN_MANUFACTURER_CODE    Manu
     PLUGIN_CODE                 Splm
     FORMATS                     ${SPLMETER_FORMATS}
@@ -325,6 +325,7 @@ if(SPLMETER_BUILD_TESTS)
         Tests/RewRunResultsTests.cpp
         Tests/NoiseRatingTests.cpp
         Tests/OctaveBandBankTests.cpp
+        Tests/KWeightingFilterTests.cpp
     )
 
     target_include_directories(SPLMeterTests PRIVATE Source)
@@ -353,6 +354,7 @@ if(SPLMETER_BUILD_TESTS)
         Tests/VibrationReportTests.cpp
         Tests/RewProcessorTests.cpp
         Tests/OctaveProcessorTests.cpp
+        Tests/KWeightingProcessorTests.cpp
     )
     target_link_libraries(SPLMeterProcessorTests PRIVATE
         SPLMeter

@@ -3,6 +3,7 @@
 #include "OctaveBandBank.h"
 #include "AWeightingFilter.h"
 #include "CWeightingFilter.h"
+#include "KWeightingFilter.h"
 #include "RoughnessEstimator.h"
 #include "SharpnessEstimator.h"
 #include "FluctuationStrengthEstimator.h"
@@ -46,6 +47,7 @@ struct LogEntry
     float rmsSPL      = 0.0f;
     float rmsDBASPL   = 0.0f;
     float rmsDBCSPL   = 0.0f;
+    float rmsDBKSPL   = 0.0f;   // K-weighted (ITU-R BS.1770, 0 dB at 1 kHz), FAST/SLOW RMS
     // Psychoacoustic metrics
     float roughness        = 0.0f;
     float fluctuation      = 0.0f;
@@ -155,7 +157,7 @@ public:
     void resetForModeSwitch() noexcept
     {
         resetPeak();
-        rmsSmoothedRaw = rmsSmoothedA = rmsSmoothedC = 0.0;
+        rmsSmoothedRaw = rmsSmoothedA = rmsSmoothedC = rmsSmoothedK = 0.0;
         octResetPending_.store (true, std::memory_order_release);   // bank state is audio-thread only
         atomicPeakSPL.store (-999.0f);
         atomicPeakDBASPL.store (-999.0f);
@@ -449,6 +451,7 @@ private:
     //==========================================================================
     AWeightingFilter  aWeightL;
     CWeightingFilter  cWeightL;
+    KWeightingFilter  kWeightL;
 
     // Sensor roles (audio-thread mirror of UIState/Inputs)
     std::array<std::atomic<int>, SensorConfig::kMaxInputs> channelRoles_ {};
@@ -505,6 +508,7 @@ private:
 
     // Exponential RMS smoothing (IEC 61672 time weighting)
     double rmsSmoothedRaw = 0.0, rmsSmoothedA = 0.0, rmsSmoothedC = 0.0;
+    double rmsSmoothedK   = 0.0;
     double rmsAlpha       = 0.0;
     // Octave bands for NC/NR, fed with the mono mic mix (audio thread only)
     OctaveBandBank    octBank_;
