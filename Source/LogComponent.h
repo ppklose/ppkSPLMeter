@@ -19,6 +19,11 @@ public:
     void mouseExit (const juce::MouseEvent&) override;
 
     bool isOff()        const noexcept { return selectedMetric == PsychoMetric::Off; }
+    // Saved id of the right-axis metric ("nc", "bassComfort", …), "off" when none
+    juce::String selectedMetricId() const
+    {
+        return isOff() ? juce::String ("off") : juce::String (kPsychoMetricIds[(int) selectedMetric]);
+    }
     void setFftEnabled (bool e)
     {
         fftEnabled_ = e;
@@ -60,6 +65,8 @@ private:
     juce::ToggleButton impulsivenessVisButton  { "Impulsiveness" };
     juce::ToggleButton tonalityVisButton       { "Tonality" };
     juce::ToggleButton bassComfortVisButton    { "Bass LCeq-LAeq" };
+    juce::ToggleButton ncVisButton             { "NC" };
+    juce::ToggleButton nrVisButton             { "NR" };
 
     // Vibration traces X / Y / Z / Σ (vibration spec §7.3), shown when an
     // accelerometer is configured; they take over the right axis
@@ -122,8 +129,19 @@ private:
     std::vector<MarkerEvent> markerEvents_;
 
     // Selected psychoacoustic metric
-    enum class PsychoMetric { Roughness = 0, Fluctuation, Sharpness, Loudness, Annoyance, Impulsiveness, Tonality, BassComfort, Off };
+    // Saved by name ("logPsychoMetricId"): the legacy integer key had Off = 8,
+    // which would now read as NC.
+    enum class PsychoMetric { Roughness = 0, Fluctuation, Sharpness, Loudness, Annoyance, Impulsiveness, Tonality, BassComfort, NC, NR, Off };
+    static constexpr int kNumPsychoMetrics = (int) PsychoMetric::Off;
+    static const char* const kPsychoMetricIds[kNumPsychoMetrics];
     PsychoMetric selectedMetric = PsychoMetric::Off;
+    // Buttons in PsychoMetric order
+    std::array<juce::ToggleButton*, kNumPsychoMetrics> psychoButtons() noexcept
+    {
+        return { &roughnessVisButton, &fluctuationVisButton, &sharpnessVisButton, &loudnessVisButton,
+                 &annoyanceVisButton, &impulsivenessVisButton, &tonalityVisButton, &bassComfortVisButton,
+                 &ncVisButton, &nrVisButton };
+    }
 
 
     juce::TextButton yZoomButton_;
@@ -151,6 +169,8 @@ private:
     static const juce::Colour colImpulsiveness;
     static const juce::Colour colTonality;
     static const juce::Colour colBassComfort;
+    static const juce::Colour colNC;
+    static const juce::Colour colNR;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LogComponent)
 };

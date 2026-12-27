@@ -156,6 +156,8 @@ SPLMeterAudioProcessor::createParameterLayout()
         { "impulsiveness",  "Impulsiveness",  0,  60, 0,  40, 1  },
         { "tonality",       "Tonality",       0, 100, 0, 100, 1  },
         { "bassComfort",    "Bass LCeq-LAeq", 0,  40, 0,  30, 1  },
+        { "nc",             "NC",             0,  90, 10, 70, 1  },
+        { "nr",             "NR",             0, 130, 0,  80, 1  },
     };
     for (const auto& m : metricRanges)
     {

@@ -137,3 +137,51 @@ TEST_CASE ("Octave levels: band levels hold while paused", "[octave][processor]"
     // FAST smoothing resumed from the held value instead of decaying through the pause
     REQUIRE (proc->copyLog().back().octDb[3] == Approx (before).margin (0.3f));
 }
+
+//==============================================================================
+#include "LogComponent.h"
+
+TEST_CASE ("Log metric selection: saved by name, legacy integer key still loads", "[octave][processor][log]")
+{
+    juce::ScopedJuceInitialiser_GUI juceInit;
+
+    auto selectionAfterLoad = [] (std::function<void (juce::ValueTree&)> setUi)
+    {
+        auto proc = makeProcessor (1);
+        auto ui = proc->getUiState();
+        setUi (ui);
+        LogComponent log (*proc);
+        return log.selectedMetricId();
+    };
+
+    // Before NC/NR the integer key held 0…7 for the metrics and 8 for Off;
+    // 8 must stay Off and not turn into NC
+    REQUIRE (selectionAfterLoad ([] (juce::ValueTree& ui) { ui.setProperty ("logPsychoMetric", 8, nullptr); }) == "off");
+    REQUIRE (selectionAfterLoad ([] (juce::ValueTree& ui) { ui.setProperty ("logPsychoMetric", 7, nullptr); }) == "bassComfort");
+    REQUIRE (selectionAfterLoad ([] (juce::ValueTree& ui) { ui.setProperty ("logPsychoMetric", 0, nullptr); }) == "roughness");
+    REQUIRE (selectionAfterLoad ([] (juce::ValueTree&) {}) == "off");
+
+    // The name key wins over the legacy key
+    REQUIRE (selectionAfterLoad ([] (juce::ValueTree& ui)
+    {
+        ui.setProperty ("logPsychoMetric", 2, nullptr);
+        ui.setProperty ("logPsychoMetricId", "nc", nullptr);
+    }) == "nc");
+    REQUIRE (selectionAfterLoad ([] (juce::ValueTree& ui) { ui.setProperty ("logPsychoMetricId", "nr", nullptr); }) == "nr");
+    REQUIRE (selectionAfterLoad ([] (juce::ValueTree& ui)
+    {
+        ui.setProperty ("logPsychoMetric", 3, nullptr);
+        ui.setProperty ("logPsychoMetricId", "off", nullptr);
+    }) == "off");
+    REQUIRE (selectionAfterLoad ([] (juce::ValueTree& ui) { ui.setProperty ("logPsychoMetricId", "bogus", nullptr); }) == "off");
+}
+
+TEST_CASE ("NC/NR log metrics have Y-range parameters", "[octave][processor][log]")
+{
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor (1);
+    for (const char* id : { "ncYMin", "ncYMax", "nrYMin", "nrYMax" })
+        REQUIRE (proc->apvts.getParameter (id) != nullptr);
+    REQUIRE (proc->apvts.getRawParameterValue ("ncYMax")->load() == 70.0f);
+    REQUIRE (proc->apvts.getRawParameterValue ("nrYMax")->load() == 80.0f);
+}

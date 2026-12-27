@@ -1,4 +1,5 @@
 #include "LogComponent.h"
+#include "NoiseRating.h"
 #include "SettingsComponent.h"
 #include "UserPrefs.h"
 
@@ -22,6 +23,12 @@ const juce::Colour LogComponent::colAnnoyance      { 0xffff6b6b };  // coral red
 const juce::Colour LogComponent::colImpulsiveness  { 0xffff9f0a };  // amber
 const juce::Colour LogComponent::colTonality       { 0xff30d158 };  // lime green
 const juce::Colour LogComponent::colBassComfort    { 0xff7d5fff };  // indigo
+const juce::Colour LogComponent::colNC             { 0xff64d2ff };  // sky blue
+const juce::Colour LogComponent::colNR             { 0xffbf8b5e };  // tan
+
+const char* const LogComponent::kPsychoMetricIds[LogComponent::kNumPsychoMetrics] = {
+    "roughness", "fluctuation", "sharpness", "loudness", "annoyance",
+    "impulsiveness", "tonality", "bassComfort", "nc", "nr" };
 const juce::Colour LogComponent::colFftIn1         { 0xff34c759 };  // green
 const juce::Colour LogComponent::colFftIn2         { 0xffff453a };  // red
 const juce::Colour LogComponent::colVib[3] { juce::Colour (0xffac8e68),     // X brown
@@ -75,10 +82,7 @@ LogComponent::LogComponent (SPLMeterAudioProcessor& p)
             if (btn.getToggleState())
             {
                 // Deselect the others
-                for (auto* b : { &roughnessVisButton, &fluctuationVisButton,
-                                 &sharpnessVisButton, &loudnessVisButton,
-                                 &annoyanceVisButton, &impulsivenessVisButton,
-                                 &tonalityVisButton, &bassComfortVisButton })
+                for (auto* b : psychoButtons())
                     if (b != &btn)
                         b->setToggleState (false, juce::dontSendNotification);
                 selectedMetric = metric;
@@ -87,7 +91,7 @@ LogComponent::LogComponent (SPLMeterAudioProcessor& p)
             {
                 selectedMetric = PsychoMetric::Off;
             }
-            processor.getUiState().setProperty ("logPsychoMetric", (int) selectedMetric, nullptr);
+            processor.getUiState().setProperty ("logPsychoMetricId", selectedMetricId(), nullptr);
             repaint();
         };
         addAndMakeVisible (btn);
@@ -101,6 +105,12 @@ LogComponent::LogComponent (SPLMeterAudioProcessor& p)
     setupPsychoBtn (impulsivenessVisButton,  colImpulsiveness,  PsychoMetric::Impulsiveness);
     setupPsychoBtn (tonalityVisButton,       colTonality,       PsychoMetric::Tonality);
     setupPsychoBtn (bassComfortVisButton,    colBassComfort,    PsychoMetric::BassComfort);
+    setupPsychoBtn (ncVisButton,             colNC,             PsychoMetric::NC);
+    setupPsychoBtn (nrVisButton,             colNR,             PsychoMetric::NR);
+    ncVisButton.setTooltip ("Noise Criterion per log entry, from the time-weighted octave bands "
+                            "(the top-row NC uses the Leq over the log window)");
+    nrVisButton.setTooltip ("Noise Rating per log entry, from the time-weighted octave bands "
+                            "(the top-row NR uses the Leq over the log window)");
 
     // Vibration toggles: Σ and Z on by default
     {
@@ -123,15 +133,23 @@ LogComponent::LogComponent (SPLMeterAudioProcessor& p)
 
     auto ui = processor.getUiState();
     fftEnabled_ = ui.getProperty ("logFftEnabled", false);
-    const int savedMetric = ui.getProperty ("logPsychoMetric", (int) PsychoMetric::Off);
-    juce::ToggleButton* psychoButtons[] = { &roughnessVisButton, &fluctuationVisButton,
-                                            &sharpnessVisButton, &loudnessVisButton,
-                                            &annoyanceVisButton, &impulsivenessVisButton,
-                                            &tonalityVisButton,  &bassComfortVisButton };
-    if (savedMetric >= 0 && savedMetric < (int) PsychoMetric::Off)
+    int savedMetric = -1;
+    if (ui.hasProperty ("logPsychoMetricId"))
+    {
+        const auto id = ui.getProperty ("logPsychoMetricId").toString();
+        for (int i = 0; i < kNumPsychoMetrics; ++i)
+            if (id == kPsychoMetricIds[i]) savedMetric = i;
+    }
+    else
+    {
+        // Sessions before NC/NR: integer key, 0…7 = the first eight metrics, 8 = Off
+        const int legacy = ui.getProperty ("logPsychoMetric", 8);
+        if (legacy >= 0 && legacy < 8) savedMetric = legacy;
+    }
+    if (savedMetric >= 0)
     {
         selectedMetric = (PsychoMetric) savedMetric;
-        psychoButtons[savedMetric]->setToggleState (true, juce::dontSendNotification);
+        psychoButtons()[(size_t) savedMetric]->setToggleState (true, juce::dontSendNotification);
     }
 
     // Y-axis zoom button (magnifying glass — opens SPL range panel)
@@ -179,9 +197,12 @@ LogComponent::LogComponent (SPLMeterAudioProcessor& p)
             { "impulsiveness", "Impulsiveness",  "dB"   },
             { "tonality",      "Tonality",       "%"    },
             { "bassComfort",   "Bass LCeq-LAeq", "dB"   },
+            { "nc",            "NC",             "NC"   },
+            { "nr",            "NR",             "NR"   },
         };
+        static_assert (std::size (info) == kNumPsychoMetrics);
         int idx = static_cast<int> (selectedMetric);
-        if (idx < 0 || idx >= 8) return;
+        if (idx < 0 || idx >= kNumPsychoMetrics) return;
         const auto& m = info[idx];
         auto panel = std::make_unique<PsychoRangePanel> (
             processor, m.prefix, m.label, m.unit);
@@ -208,11 +229,9 @@ void LogComponent::setLightMode (bool light) noexcept
     durationLabel.setColour (juce::Label::textColourId, textSecond);
     durationSlider.setColour (juce::Slider::textBoxTextColourId, textPrimary);
     for (auto* b : { &splVisButton, &dbaVisButton, &dbcVisButton,
-                     &roughnessVisButton, &fluctuationVisButton,
-                     &sharpnessVisButton, &loudnessVisButton,
-                     &annoyanceVisButton, &impulsivenessVisButton,
-                     &tonalityVisButton, &bassComfortVisButton,
                      &vibVisButtons_[0], &vibVisButtons_[1], &vibVisButtons_[2], &vibVisButtons_[3] })
+        b->setColour (juce::ToggleButton::textColourId, textPrimary);
+    for (auto* b : psychoButtons())
         b->setColour (juce::ToggleButton::textColourId, textPrimary);
     vibVisButtons_[3].setColour (juce::ToggleButton::tickColourId, textPrimary);
 
@@ -242,19 +261,15 @@ void LogComponent::resized()
         vibVisButtons_[i].setBounds (juce::Rectangle<float> (plotX + colW * 3 + colW / 4.0f * i, btnY,
                                                              colW / 4.0f, btnH).toNearestInt());
 
-    // Row 2 — psychoacoustic (4 columns)
-    const float row2Y = btnY + btnH + rowGap;
-    roughnessVisButton.setBounds   (juce::Rectangle<float> (plotX,          row2Y, colW, btnH).toNearestInt());
-    fluctuationVisButton.setBounds (juce::Rectangle<float> (plotX + colW,   row2Y, colW, btnH).toNearestInt());
-    sharpnessVisButton.setBounds   (juce::Rectangle<float> (plotX + colW*2, row2Y, colW, btnH).toNearestInt());
-    loudnessVisButton.setBounds    (juce::Rectangle<float> (plotX + colW*3, row2Y, colW, btnH).toNearestInt());
-
-    // Row 3 — psychoacoustic continued (3 of 4 columns)
-    const float row3Y = row2Y + btnH + rowGap;
-    annoyanceVisButton.setBounds     (juce::Rectangle<float> (plotX,          row3Y, colW, btnH).toNearestInt());
-    impulsivenessVisButton.setBounds (juce::Rectangle<float> (plotX + colW,   row3Y, colW, btnH).toNearestInt());
-    tonalityVisButton.setBounds      (juce::Rectangle<float> (plotX + colW*2, row3Y, colW, btnH).toNearestInt());
-    bassComfortVisButton.setBounds   (juce::Rectangle<float> (plotX + colW*3, row3Y, colW, btnH).toNearestInt());
+    // Rows 2–3 — psychoacoustic and noise-rating metrics, 5 columns each
+    const float row2Y   = btnY + btnH + rowGap;
+    const float row3Y   = row2Y + btnH + rowGap;
+    const float metricW = plotW / 5.0f;
+    const auto  metrics = psychoButtons();
+    for (int i = 0; i < kNumPsychoMetrics; ++i)
+        metrics[(size_t) i]->setBounds (juce::Rectangle<float> (plotX + metricW * (float) (i % 5),
+                                                                i < 5 ? row2Y : row3Y,
+                                                                metricW, btnH).toNearestInt());
 
     // Shared geometry for zoom buttons
     {
@@ -369,6 +384,8 @@ void LogComponent::paint (juce::Graphics& g)
         case PsychoMetric::Impulsiveness: rightParamPrefix = "impulsiveness"; rightUnit = "dB";   psychoColour = colImpulsiveness;  break;
         case PsychoMetric::Tonality:      rightParamPrefix = "tonality";      rightUnit = "%";    psychoColour = colTonality;       break;
         case PsychoMetric::BassComfort:   rightParamPrefix = "bassComfort";   rightUnit = "dB";   psychoColour = colBassComfort;    break;
+        case PsychoMetric::NC:            rightParamPrefix = "nc";            rightUnit = "NC";   psychoColour = colNC;             break;
+        case PsychoMetric::NR:            rightParamPrefix = "nr";            rightUnit = "NR";   psychoColour = colNR;             break;
         default: break;
     }
 
@@ -664,6 +681,21 @@ void LogComponent::paint (juce::Graphics& g)
                 case PsychoMetric::Impulsiveness:  val = e.impulsiveness;    break;
                 case PsychoMetric::Tonality:       val = e.tonality;         break;
                 case PsychoMetric::BassComfort:    val = e.rmsDBCSPL - e.rmsDBASPL;  break;
+                case PsychoMetric::NC:
+                case PsychoMetric::NR:
+                {
+                    noiserating::Bands bands;
+                    std::copy (e.octDb.begin(), e.octDb.end(), bands.begin());
+                    const auto r = selectedMetric == PsychoMetric::NC ? noiserating::computeNC (bands)
+                                                                      : noiserating::computeNR (bands);
+                    if (r.range == noiserating::Result::Range::Invalid)
+                    {
+                        started = false;   // gap in the trace
+                        continue;
+                    }
+                    val = (float) r.rating;   // clamped to the curve range outside it
+                    break;
+                }
                 default: break;
             }
             float x = timeToX (e.timestampMs);
