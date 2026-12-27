@@ -367,7 +367,7 @@ Sources and verification status of all vibration parameters: [docs/VIBRATION_SPE
 
 ## Changelog
 
-### Unreleased
+### [v3.6.1](https://github.com/ppklose/ppkSPLMeter/releases/tag/v3.6.1)
 - **K-weighted SPL** (`dBK SPL`) as a new left-axis timeline series — ITU-R BS.1770 K filter normalised to 0 dB at 1 kHz, FAST/SLOW weighted; the left-axis checkboxes are now five columns (dB SPL, dBA, dBC, dBK, vibration)
 - **Noise Criterion (NC) and Noise Rating (NR)** in the top readout row (`NC 34 | NR 37`), from the octave-band Leq over the log window, with tooltips listing band levels and the governing band — see [Noise Criterion (NC) and Noise Rating (NR)](#noise-criterion-nc-and-noise-rating-nr)
 - New **octave-band filter bank** (31.5 Hz – 8 kHz, IEC 61260-1 base 10) on the calibrated mic mix
