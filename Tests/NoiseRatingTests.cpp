@@ -188,3 +188,39 @@ TEST_CASE ("NC and NR of a typical office spectrum", "[noiserating]")
     REQUIRE (nr.exact == Approx (35.2f / 0.974f).margin (1.0e-3));
     REQUIRE (nr.rating == 37);
 }
+
+//==============================================================================
+TEST_CASE ("RunningLeq: energy average per band", "[noiserating][leq]")
+{
+    RunningLeq acc;
+    REQUIRE (acc.count() == 0);
+    REQUIRE (acc.leq()[3] == Approx (-200.0f));
+
+    acc.add (flat (60.0f));
+    REQUIRE (acc.leq()[5] == Approx (60.0f).margin (1.0e-4));
+
+    // 60 dB and 70 dB → 10·log10((10^6 + 10^7) / 2) = 67.40 dB
+    acc.add (flat (70.0f));
+    REQUIRE (acc.count() == 2);
+    for (int b = 0; b < kNumBands; ++b)
+        REQUIRE (acc.leq()[(size_t) b] == Approx (67.4036f).margin (1.0e-3));
+
+    // Bands average independently; a -200 dB band stays far below
+    Bands mixed = flat (50.0f);
+    mixed[8] = -200.0f;
+    RunningLeq m;
+    m.add (mixed);
+    m.add (mixed);
+    REQUIRE (m.leq()[0] == Approx (50.0f).margin (1.0e-4));
+    REQUIRE (m.leq()[8] < -150.0f);
+}
+
+TEST_CASE ("csvCell: numbers in range, marked text outside, empty when invalid", "[noiserating][csv]")
+{
+    REQUIRE (csvCell (computeNC (ncCurve (35))) == "35");
+    REQUIRE (csvCell (computeNC (flat (0.0f))) == "<15");
+    REQUIRE (csvCell (computeNC (ncCurve (70, 5.0f))) == ">70");
+    REQUIRE (csvCell (computeNR (nrCurve (42.0f))) == "42");
+    REQUIRE (csvCell (computeNR (flat (-30.0f))) == "<0");
+    REQUIRE (csvCell (Result {}) == "");
+}

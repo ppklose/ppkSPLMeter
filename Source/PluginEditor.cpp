@@ -759,7 +759,7 @@ void SPLMeterAudioProcessorEditor::writeCsvRows (juce::OutputStream& stream,
 {
     stream.writeText ("Timestamp,Peak dB SPL,Peak dBA SPL,Peak dBC SPL,"
                       "RMS dB SPL,RMS dBA SPL,RMS dBC SPL,"
-                      "LAeq,LCeq,"
+                      "LAeq,LCeq,NC,NR,"
                       "Roughness (%),Fluctuation (%),Sharpness (acum),"
                       "Specific Loudness (sone),Psychoacoustic Annoyance,Marker"
                       + VibrationCsv::header() + "\n",
@@ -781,9 +781,10 @@ void SPLMeterAudioProcessorEditor::writeCsvRows (juce::OutputStream& stream,
             markerByTs[bestTs] = mk.text.isEmpty() ? juce::String ("*") : mk.text;
     }
 
-    // Running energy sums for LAeq / LCeq
+    // Running energy sums for LAeq / LCeq, and per octave band for NC / NR
     double cumSumA = 0.0, cumSumC = 0.0;
     int cumCount = 0;
+    noiserating::RunningLeq cumBands;
 
     for (const auto& e : rows)
     {
@@ -792,6 +793,12 @@ void SPLMeterAudioProcessorEditor::writeCsvRows (juce::OutputStream& stream,
         ++cumCount;
         float laeq = static_cast<float> (10.0 * std::log10 (cumSumA / cumCount));
         float lceq = static_cast<float> (10.0 * std::log10 (cumSumC / cumCount));
+        noiserating::Bands entryBands;
+        std::copy (e.octDb.begin(), e.octDb.end(), entryBands.begin());
+        cumBands.add (entryBands);
+        const auto bandLeq = cumBands.leq();
+        const juce::String ncCell (noiserating::csvCell (noiserating::computeNC (bandLeq)));
+        const juce::String nrCell (noiserating::csvCell (noiserating::computeNR (bandLeq)));
 
         auto it = markerByTs.find (e.timestampMs);
         juce::String markerText = (it != markerByTs.end()) ? it->second : juce::String();
@@ -810,6 +817,8 @@ void SPLMeterAudioProcessorEditor::writeCsvRows (juce::OutputStream& stream,
             + juce::String (e.rmsDBCSPL,        2) + ","
             + juce::String (laeq,               2) + ","
             + juce::String (lceq,               2) + ","
+            + ncCell + ","
+            + nrCell + ","
             + juce::String (e.roughness,        2) + ","
             + juce::String (e.fluctuation,      2) + ","
             + juce::String (e.sharpness,        3) + ","
@@ -1580,15 +1589,14 @@ void SPLMeterAudioProcessorEditor::updateNoiseRatings (const std::vector<LogEntr
     noiseRatingLastTs_    = lastTs;
     noiseRatingLastCount_ = logEntries.size();
 
-    std::array<double, noiserating::kNumBands> sum {};
+    noiserating::RunningLeq acc;
     for (const auto& e : logEntries)
-        for (int b = 0; b < noiserating::kNumBands; ++b)
-            sum[(size_t) b] += std::pow (10.0, static_cast<double> (e.octDb[(size_t) b]) / 10.0);
-
-    noiserating::Bands leq;
-    const double n = static_cast<double> (logEntries.size());
-    for (int b = 0; b < noiserating::kNumBands; ++b)
-        leq[(size_t) b] = static_cast<float> (10.0 * std::log10 (std::max (sum[(size_t) b] / n, 1.0e-30)));
+    {
+        noiserating::Bands bands;
+        std::copy (e.octDb.begin(), e.octDb.end(), bands.begin());
+        acc.add (bands);
+    }
+    const auto leq = acc.leq();
 
     meter.setNoiseRatings (noiserating::computeNC (leq), noiserating::computeNR (leq), leq);
 }

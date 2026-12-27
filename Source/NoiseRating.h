@@ -1,6 +1,8 @@
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
 
 //==============================================================================
 // Noise Criterion (NC) and Noise Rating (NR) from octave-band levels.
@@ -135,6 +137,50 @@ inline float ncCurveLevel (int nc, int b) noexcept
 inline float nrCurveLevel (float nr, int b) noexcept
 {
     return kNrA[(size_t) b] + kNrB[(size_t) b] * nr;
+}
+
+//==============================================================================
+// Running energy average of band levels (Leq per band), as used for the
+// cumulative LAeq/LCeq columns of the CSV export and the windowed readout.
+class RunningLeq
+{
+public:
+    void add (const Bands& bandDb) noexcept
+    {
+        for (int b = 0; b < kNumBands; ++b)
+            sum_[(size_t) b] += std::pow (10.0, (double) bandDb[(size_t) b] / 10.0);
+        ++count_;
+    }
+
+    int count() const noexcept { return count_; }
+
+    // Leq per band in dB; -200 dB for every band while empty
+    Bands leq() const noexcept
+    {
+        Bands out;
+        for (int b = 0; b < kNumBands; ++b)
+            out[(size_t) b] = count_ == 0 ? -200.0f
+                : (float) (10.0 * std::log10 (std::max (sum_[(size_t) b] / count_, 1.0e-20)));
+        return out;
+    }
+
+private:
+    std::array<double, kNumBands> sum_ {};
+    int count_ = 0;
+};
+
+// CSV cell for a rating: "34" in range, "<15" / ">70" outside the curves,
+// empty when invalid. Text outside the range keeps spreadsheets from reading a
+// clamped value as a real rating.
+inline std::string csvCell (const Result& r)
+{
+    switch (r.range)
+    {
+        case Result::Range::InRange: return std::to_string (r.rating);
+        case Result::Range::Below:   return "<" + std::to_string (r.rating);
+        case Result::Range::Above:   return ">" + std::to_string (r.rating);
+        default:                     return {};
+    }
 }
 
 } // namespace noiserating
