@@ -352,6 +352,7 @@ if(SPLMETER_BUILD_TESTS)
         Tests/VibrationProcessorTests.cpp
         Tests/VibrationReportTests.cpp
         Tests/RewProcessorTests.cpp
+        Tests/OctaveProcessorTests.cpp
     )
     target_link_libraries(SPLMeterProcessorTests PRIVATE
         SPLMeter

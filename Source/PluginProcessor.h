@@ -1,5 +1,6 @@
 #pragma once
 #include <JuceHeader.h>
+#include "OctaveBandBank.h"
 #include "AWeightingFilter.h"
 #include "CWeightingFilter.h"
 #include "RoughnessEstimator.h"
@@ -53,6 +54,9 @@ struct LogEntry
     float psychoAnnoyance  = 0.0f;
     float impulsiveness    = 0.0f;
     float tonality         = 0.0f;
+    // Octave-band levels 31.5 Hz … 8 kHz, dB SPL, same FAST/SLOW weighting as rmsSPL
+    // (NoiseRating.h band order). Inactive bands (fs too low) read the -200 dB floor.
+    std::array<float, OctaveBandBank::kNumBands> octDb {};
     VibrationLog vib;
 };
 
@@ -152,6 +156,7 @@ public:
     {
         resetPeak();
         rmsSmoothedRaw = rmsSmoothedA = rmsSmoothedC = 0.0;
+        octResetPending_.store (true, std::memory_order_release);   // bank state is audio-thread only
         atomicPeakSPL.store (-999.0f);
         atomicPeakDBASPL.store (-999.0f);
         atomicPeakDBCSPL.store (-999.0f);
@@ -501,6 +506,9 @@ private:
     // Exponential RMS smoothing (IEC 61672 time weighting)
     double rmsSmoothedRaw = 0.0, rmsSmoothedA = 0.0, rmsSmoothedC = 0.0;
     double rmsAlpha       = 0.0;
+    // Octave bands for NC/NR, fed with the mono mic mix (audio thread only)
+    OctaveBandBank    octBank_;
+    std::atomic<bool> octResetPending_ { false };
     int    prevTimeWeightIndex = -1;
 
     // Log interval (125 ms)

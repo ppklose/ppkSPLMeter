@@ -50,6 +50,13 @@ public:
         }
     }
 
+    // Restart the smoothed mean squares only; filter states keep running
+    void resetMeanSquares() noexcept
+    {
+        for (auto& band : bands_)
+            band.meanSquare = 0.0;
+    }
+
     // Filter one sample through all bands and update each band's smoothed mean
     // square with coefficient alpha (0 < alpha <= 1). Pass alpha = 0 to keep the
     // filters running without changing the mean squares (e.g. while paused).
