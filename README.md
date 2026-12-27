@@ -14,13 +14,14 @@ A professional Sound Pressure Level (SPL) meter built with JUCE, available as a 
 - Configurable **calibration offset** (80–140 dB, default 127 dB)
 - Adjustable **peak hold time**
 - Optional **20 Hz – 20 kHz bandpass** filter (8th-order Butterworth, 48 dB/oct)
+- **Noise Criterion (NC)** and **Noise Rating (NR)** from octave-band levels — see [below](#noise-criterion-nc-and-noise-rating-nr)
 
 ### Display
 - Large horizontal bargraph meter (20–130 dB SPL scale)
 - Numeric SPL readout with peak-hold indicator
 - **Basic / Advanced mode** toggle — Basic shows only the SPL meter; Advanced adds the full log plot and psychoacoustic overlay
 - Time-series **log plot** with per-series visibility toggles (Left y-axis: dB / dB(A) / dB(C))
-- Selectable psychoacoustic overlay on the right y-axis: Roughness, Fluctuation Strength, Sharpness, Specific Loudness, Psychoacoustic Annoyance
+- Selectable psychoacoustic overlay on the right y-axis: Roughness, Fluctuation Strength, Sharpness, Specific Loudness, Psychoacoustic Annoyance, Impulsiveness, Tonality, Bass LCeq-LAeq, NC, NR
 
 ### SoundDetective
 - ML-powered sound event detection; opened via the **Tools…** menu
@@ -61,6 +62,18 @@ Continuous real-time estimation of:
 | Specific Loudness | Perceived loudness approximation (sone) |
 | Psychoacoustic Annoyance | Combined annoyance index (Zwicker & Fastl 1999): N × (1 + √(w_S² + w_FR²)) |
 
+### Noise Criterion (NC) and Noise Rating (NR)
+Background-noise ratings for rooms (HVAC, building services), shown in the top readout row after the Peak value as `NC 34 | NR 37`.
+
+- **Octave bands**: nine IEC 61260-1 base-10 octave bands, 31.5 Hz – 8 kHz, each a 3rd-order Butterworth bandpass (–3 dB at the band edges at any sample rate), fed with the same calibrated mic mix as dB SPL and time-weighted FAST/SLOW like the SPL readout
+- **Readout**: from the **octave-band Leq over the log window** (same averaging as LAeq / LCeq); integer ratings, rounded up. Outside the curves: `<NC 15`, `>NC 70`, `<NR 0`, `>NR 130`. Hover a value for the exact rating, the band levels and the band that sets the rating
+- **NC**: tangent method over 63 Hz – 8 kHz (the lowest NC curve not exceeded in any band). Curve table: the classic Beranek values as reproduced in ANSI S12.2-1995; the 2008/2019 editions differ slightly
+- **NR**: ISO R 1996 curves `L = a + b · NR` over 31.5 Hz – 8 kHz
+- **Timeline**: NC and NR selectable on the right axis — plotted per log entry from the time-weighted bands (the top row uses the windowed Leq)
+- **CSV**: `NC` and `NR` columns after `LAeq,LCeq`, from the running cumulative band Leq; `<15` / `>70` style text outside the curves
+- **Filter note**: IEC 61260-1 class 1 stopband limits are met everywhere except the 8 kHz band below 96 kHz sample rate, which attenuates 2 kHz by ~41 dB instead of 42.5 dB
+- Hidden when the window is too narrow for the readout row
+
 ### Vibration Measurement (Accelerometer)
 Full guide: [docs/VIBRATION_GUIDE.md](docs/VIBRATION_GUIDE.md)
 - **One IEPE accelerometer** (triaxial or uniaxial) **plus the microphone** at the same time — each input gets a role (Mic, Accel X/Y/Z, Accel uniaxial, Off) in **Settings → Inputs and Sensors…**; only Mic inputs feed the SPL meter
@@ -87,7 +100,7 @@ Full guide: [docs/REW_SEQUENCER_GUIDE.md](docs/REW_SEQUENCER_GUIDE.md)
 
 ### Export
 Accessible via the **Ex-/Import…** button (popup menu):
-- **Save CSV** — exports the full measurement log (timestamps, all SPL values, all psychoacoustic metrics; with an accelerometer also the vibration values) as a CSV file
+- **Save CSV** — exports the full measurement log (timestamps, all SPL values, LAeq / LCeq, NC / NR, the psychoacoustic metrics; with an accelerometer also the vibration values) as a CSV file
 - **Save WAV** — saves the last *Keep Last* seconds of Input 01 and 02 as a stereo 24-bit WAV file; with an accelerometer, every non-Off input (up to 8 tracks) with roles and calibration in the file
 - **Save Screenshot** — exports the current view as a JPEG image
 - **Save All** — saves CSV, WAV, and screenshot in one step into a chosen folder
@@ -342,13 +355,23 @@ GitHub Actions workflows build the standalone for macOS and Windows on every pus
 | **Directive 2002/44/EC, LärmVibrationsArbSchV** | Whole-body and hand-arm exposure action and limit values (EU, Germany). |
 | **ISO 10816-3 / ISO 20816-3** | Machinery vibration severity zones A–D. |
 | **DIN 4150-2, DIN 4150-3** | Building vibration: effects on people (KB weighting, A_u / A_o / A_r) and on structures (PPV guideline values). |
-| **IEC 61260-1** | 1/3-octave band centre frequencies (base 10) of the vibration spectrum. |
+| **IEC 61260-1** | 1/3-octave band centre frequencies (base 10) of the vibration spectrum; octave-band centres, edges and filter class limits for NC / NR. |
+| **ANSI S12.2** | Criteria for evaluating room noise — Noise Criterion (NC) curves and tangent rating. Table values: Beranek (1957) as reproduced in ANSI S12.2-1995. |
+| **ISO R 1996:1971** (Kosten & van Os) | Noise Rating (NR) curves, `L = a + b · NR` per octave band. |
 
 Sources and verification status of all vibration parameters: [docs/VIBRATION_SPEC.md](docs/VIBRATION_SPEC.md) §14.
 
 ---
 
 ## Changelog
+
+### Unreleased
+- **Noise Criterion (NC) and Noise Rating (NR)** in the top readout row (`NC 34 | NR 37`), from the octave-band Leq over the log window, with tooltips listing band levels and the governing band — see [Noise Criterion (NC) and Noise Rating (NR)](#noise-criterion-nc-and-noise-rating-nr)
+- New **octave-band filter bank** (31.5 Hz – 8 kHz, IEC 61260-1 base 10) on the calibrated mic mix
+- **NC / NR timeline metrics** on the right axis; the metric buttons are now two rows of five
+- **CSV export**: `NC` and `NR` columns after `LAeq,LCeq` — columns from Roughness onwards move two places to the right
+- The selected timeline metric is now saved by name; older sessions load their selection unchanged
+- Existing SPL, psychoacoustic and vibration results are unchanged (golden-file regression tests)
 
 ### [v3.6.0](https://github.com/ppklose/ppkSPLMeter/releases/tag/v3.6.0)
 - **Vibration measurement with an IEPE accelerometer** alongside the microphone — see [docs/VIBRATION_GUIDE.md](docs/VIBRATION_GUIDE.md)

@@ -156,6 +156,8 @@ SPLMeterAudioProcessor::createParameterLayout()
         { "impulsiveness",  "Impulsiveness",  0,  60, 0,  40, 1  },
         { "tonality",       "Tonality",       0, 100, 0, 100, 1  },
         { "bassComfort",    "Bass LCeq-LAeq", 0,  40, 0,  30, 1  },
+        { "nc",             "NC",             0,  90, 10, 70, 1  },
+        { "nr",             "NR",             0, 130, 0,  80, 1  },
     };
     for (const auto& m : metricRanges)
     {
@@ -206,6 +208,8 @@ void SPLMeterAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
     fluctuationEst.prepare (sampleRate);
     impulsivenessEst.prepare (sampleRate);
     tonalityEst.prepare (sampleRate);
+    octBank_.prepare (sampleRate);
+    octResetPending_.store (false, std::memory_order_relaxed);
     soundDetective_.prepare (sampleRate);
 
     rawPeak = aPeak = cPeak = rawPeakHeld = aPeakHeld = cPeakHeld = 0.0f;
@@ -332,7 +336,10 @@ void SPLMeterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         rmsSmoothedRaw = rmsSmoothedA = rmsSmoothedC = 0.0;
         rawPeak = aPeak = cPeak = rawPeakHeld = aPeakHeld = cPeakHeld = 0.0f;
         peakHoldCounterRaw = peakHoldCounterA = peakHoldCounterC = 0;
+        octBank_.resetMeanSquares();
     }
+    if (octResetPending_.exchange (false, std::memory_order_acq_rel))
+        octBank_.resetMeanSquares();
 
     // DAW transport sync
     const bool isDawSyncEnabled = dawSync_.load();
@@ -615,6 +622,10 @@ void SPLMeterAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         float aSample = aWeightL.processSample (raw);
         float cSample = cWeightL.processSample (raw);
 
+        // Octave bands for NC/NR: the filters always run so they stay settled;
+        // the smoothed mean squares hold while metering is paused
+        octBank_.processSample (raw, skipMetering ? 0.0 : rmsAlpha);
+
         // REW per-step L_AFmax / L_CSmax: own FAST-A and SLOW-C detectors, independent
         // of the meter's FAST/SLOW choice and settled before a step starts
         if (! skipMetering)
@@ -817,6 +828,10 @@ void SPLMeterAudioProcessor::pushLogEntry (float rawPk, float aPk, float cPk,
     e.loudnessSone   = loudnessSone;
     e.impulsiveness  = impulsiveness;
     e.tonality       = tonality;
+    for (int b = 0; b < OctaveBandBank::kNumBands; ++b)
+        e.octDb[(size_t) b] = octBank_.isActive (b)
+            ? linearToDBFS (static_cast<float> (std::sqrt (octBank_.meanSquare (b)))) + calOffset
+            : -200.0f;
 
     if (vibLogLive_)
     {

@@ -1,5 +1,6 @@
 #pragma once
 #include <JuceHeader.h>
+#include "NoiseRating.h"
 
 //==============================================================================
 /**
@@ -26,6 +27,18 @@ public:
                     float impulsiveness, float tonality);
 
     void setLeq (float laeq, float lceq) noexcept { laeq_ = laeq; lceq_ = lceq; }
+
+    // NC / NR from the octave-band Leq over the log window (bandLeq in dB SPL,
+    // NoiseRating.h band order). Pass default Results to show "--".
+    void setNoiseRatings (const noiserating::Result& nc, const noiserating::Result& nr,
+                          const noiserating::Bands& bandLeq) noexcept
+    {
+        nc_ = nc; nr_ = nr; bandLeq_ = bandLeq;
+    }
+
+    // Width at the right edge of the readout row taken by the editor's hold-time
+    // label and FAST/SLOW buttons; NC/NR are hidden when they would run into it.
+    void setReservedRight (int px) noexcept { reservedRight_ = px; }
 
     // Unweighted (Z) instantaneous peak hold, dB SPL
     void setPeak (float peakZ) noexcept { peakZ_ = peakZ; }
@@ -73,6 +86,8 @@ public:
         laeq30Min_ = lcPeak_ = -999.0f;
         noiseDosePct_ = 0.0f;
         taLr_ = -999.0f;
+        nc_ = nr_ = {};
+        bandLeq_.fill (-200.0f);
         holdVal_ = kMin;
         holdTimestampMs_ = 0.0;
         repaint();
@@ -113,6 +128,9 @@ private:
     float taDayLimit_       = 55.0f;
     float taNightLimit_     = 40.0f;
     juce::String taCategoryShort_ { "WA" };
+    noiserating::Result nc_, nr_;
+    noiserating::Bands  bandLeq_ {};
+    int                 reservedRight_ = 0;
 
     bool  lightMode_        = false;
     bool  noMicInput_       = false;
@@ -129,6 +147,10 @@ private:
     juce::Rectangle<int> dinSectionRect_;
     juce::Rectangle<int> nioshSectionRect_;
     juce::Rectangle<int> taLaermSectionRect_;
+    // hit-test rects for the NC / NR readouts (empty while hidden)
+    juce::Rectangle<int> ncRect_, nrRect_;
+
+    juce::String noiseRatingTooltip (bool nc) const;
 
     static constexpr float kMin = 20.0f;
     static constexpr float kMax = 130.0f;

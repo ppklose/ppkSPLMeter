@@ -546,6 +546,7 @@ void SPLMeterAudioProcessorEditor::resized()
     fastButton.setBounds (meterArea.getRight() - btnMargin - btnW * 2 - 4, btnY, btnW, btnH);
     const int holdLabelW = 130;
     holdTimeLabel.setBounds (fastButton.getX() - holdLabelW - 4, btnY, holdLabelW, btnH);
+    meter.setReservedRight (meterArea.getRight() - holdTimeLabel.getX() + 12);
 
     area.removeFromBottom (24);   // reserve strip for build time
 
@@ -758,7 +759,7 @@ void SPLMeterAudioProcessorEditor::writeCsvRows (juce::OutputStream& stream,
 {
     stream.writeText ("Timestamp,Peak dB SPL,Peak dBA SPL,Peak dBC SPL,"
                       "RMS dB SPL,RMS dBA SPL,RMS dBC SPL,"
-                      "LAeq,LCeq,"
+                      "LAeq,LCeq,NC,NR,"
                       "Roughness (%),Fluctuation (%),Sharpness (acum),"
                       "Specific Loudness (sone),Psychoacoustic Annoyance,Marker"
                       + VibrationCsv::header() + "\n",
@@ -780,9 +781,10 @@ void SPLMeterAudioProcessorEditor::writeCsvRows (juce::OutputStream& stream,
             markerByTs[bestTs] = mk.text.isEmpty() ? juce::String ("*") : mk.text;
     }
 
-    // Running energy sums for LAeq / LCeq
+    // Running energy sums for LAeq / LCeq, and per octave band for NC / NR
     double cumSumA = 0.0, cumSumC = 0.0;
     int cumCount = 0;
+    noiserating::RunningLeq cumBands;
 
     for (const auto& e : rows)
     {
@@ -791,6 +793,12 @@ void SPLMeterAudioProcessorEditor::writeCsvRows (juce::OutputStream& stream,
         ++cumCount;
         float laeq = static_cast<float> (10.0 * std::log10 (cumSumA / cumCount));
         float lceq = static_cast<float> (10.0 * std::log10 (cumSumC / cumCount));
+        noiserating::Bands entryBands;
+        std::copy (e.octDb.begin(), e.octDb.end(), entryBands.begin());
+        cumBands.add (entryBands);
+        const auto bandLeq = cumBands.leq();
+        const juce::String ncCell (noiserating::csvCell (noiserating::computeNC (bandLeq)));
+        const juce::String nrCell (noiserating::csvCell (noiserating::computeNR (bandLeq)));
 
         auto it = markerByTs.find (e.timestampMs);
         juce::String markerText = (it != markerByTs.end()) ? it->second : juce::String();
@@ -809,6 +817,8 @@ void SPLMeterAudioProcessorEditor::writeCsvRows (juce::OutputStream& stream,
             + juce::String (e.rmsDBCSPL,        2) + ","
             + juce::String (laeq,               2) + ","
             + juce::String (lceq,               2) + ","
+            + ncCell + ","
+            + nrCell + ","
             + juce::String (e.roughness,        2) + ","
             + juce::String (e.fluctuation,      2) + ","
             + juce::String (e.sharpness,        3) + ","
@@ -1432,6 +1442,7 @@ void SPLMeterAudioProcessorEditor::timerCallback()
                 laeq30 = static_cast<float> (10.0 * std::log10 (sumA30 / n30));
         }
         meter.setLeq (laeq, lceq);
+        updateNoiseRatings (logEntries);
         meter.setDinValues (laeq30, audioProcessor.getSessionPeakDBCSPL());
         meter.setNioshDose (audioProcessor.getNoiseDosePct());
 
@@ -1557,3 +1568,35 @@ void SPLMeterAudioProcessorEditor::timerCallback()
     }
 }
 
+
+//==============================================================================
+// NC / NR from the octave-band Leq over the log window (energy average of the
+// per-entry band levels, like LAeq/LCeq). Recomputed only when a new log entry
+// has arrived (8 Hz), not on every 30 Hz timer tick.
+void SPLMeterAudioProcessorEditor::updateNoiseRatings (const std::vector<LogEntry>& logEntries)
+{
+    if (logEntries.empty())
+    {
+        noiseRatingLastTs_ = 0;
+        noiserating::Bands none;
+        none.fill (-200.0f);
+        meter.setNoiseRatings ({}, {}, none);
+        return;
+    }
+    const juce::int64 lastTs = logEntries.back().timestampMs;
+    if (lastTs == noiseRatingLastTs_ && logEntries.size() == noiseRatingLastCount_)
+        return;
+    noiseRatingLastTs_    = lastTs;
+    noiseRatingLastCount_ = logEntries.size();
+
+    noiserating::RunningLeq acc;
+    for (const auto& e : logEntries)
+    {
+        noiserating::Bands bands;
+        std::copy (e.octDb.begin(), e.octDb.end(), bands.begin());
+        acc.add (bands);
+    }
+    const auto leq = acc.leq();
+
+    meter.setNoiseRatings (noiserating::computeNC (leq), noiserating::computeNR (leq), leq);
+}
