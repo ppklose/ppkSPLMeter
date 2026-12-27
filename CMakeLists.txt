@@ -325,6 +325,7 @@ if(SPLMETER_BUILD_TESTS)
         Tests/RewRunResultsTests.cpp
         Tests/NoiseRatingTests.cpp
         Tests/OctaveBandBankTests.cpp
+        Tests/KWeightingFilterTests.cpp
     )
 
     target_include_directories(SPLMeterTests PRIVATE Source)
@@ -353,6 +354,7 @@ if(SPLMETER_BUILD_TESTS)
         Tests/VibrationReportTests.cpp
         Tests/RewProcessorTests.cpp
         Tests/OctaveProcessorTests.cpp
+        Tests/KWeightingProcessorTests.cpp
     )
     target_link_libraries(SPLMeterProcessorTests PRIVATE
         SPLMeter

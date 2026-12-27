@@ -13,6 +13,7 @@ const juce::Colour LogComponent::colPeakDBA  { 0xffff9500 };  // orange
 const juce::Colour LogComponent::colRmsDBA   { 0xffbf5af2 };  // purple
 const juce::Colour LogComponent::colPeakDBC  { 0xffff2d55 };  // red
 const juce::Colour LogComponent::colRmsDBC   { 0xffffe620 };  // yellow
+const juce::Colour LogComponent::colDBK      { 0xffb4e33d };  // chartreuse
 
 // Psychoacoustic series colours
 const juce::Colour LogComponent::colRoughness      { 0xff00c7be };  // teal
@@ -69,6 +70,9 @@ LogComponent::LogComponent (SPLMeterAudioProcessor& p)
     setupVisBtn (splVisButton, colPeakSPL, false);
     setupVisBtn (dbaVisButton, colPeakDBA, true);
     setupVisBtn (dbcVisButton, colPeakDBC, false);
+    setupVisBtn (dbkVisButton, colDBK,     false);
+    dbkVisButton.setTooltip ("K-weighted SPL (ITU-R BS.1770 K filter, normalised to 0 dB at 1 kHz), "
+                             "FAST/SLOW time-weighted like dB SPL / dBA / dBC");
 
     // Psychoacoustic visibility checkboxes (radio-button behaviour)
     auto setupPsychoBtn = [this] (juce::ToggleButton& btn, juce::Colour colour,
@@ -130,6 +134,7 @@ LogComponent::LogComponent (SPLMeterAudioProcessor& p)
     UserPrefs::bind (processor, splVisButton, "logShowSPL");
     UserPrefs::bind (processor, dbaVisButton, "logShowDBA");
     UserPrefs::bind (processor, dbcVisButton, "logShowDBC");
+    UserPrefs::bind (processor, dbkVisButton, "logShowDBK");
 
     auto ui = processor.getUiState();
     fftEnabled_ = ui.getProperty ("logFftEnabled", false);
@@ -228,7 +233,7 @@ void LogComponent::setLightMode (bool light) noexcept
 
     durationLabel.setColour (juce::Label::textColourId, textSecond);
     durationSlider.setColour (juce::Slider::textBoxTextColourId, textPrimary);
-    for (auto* b : { &splVisButton, &dbaVisButton, &dbcVisButton,
+    for (auto* b : { &splVisButton, &dbaVisButton, &dbcVisButton, &dbkVisButton,
                      &vibVisButtons_[0], &vibVisButtons_[1], &vibVisButtons_[2], &vibVisButtons_[3] })
         b->setColour (juce::ToggleButton::textColourId, textPrimary);
     for (auto* b : psychoButtons())
@@ -248,18 +253,18 @@ void LogComponent::resized()
     auto graphBounds = getLocalBounds().reduced (4).withTrimmedBottom (static_cast<int> (controlH));
     const float plotX  = graphBounds.getX() + marginL;
     const float plotW  = graphBounds.getWidth() - marginL - marginR;
-    const float colW   = plotW / 4.0f;
     const float btnY   = graphBounds.getY();
     const float btnH   = 32.0f;
     const float rowGap = 4.0f;
 
-    // Row 1 — SPL series (3 of 4 columns)
-    splVisButton.setBounds (juce::Rectangle<float> (plotX,          btnY, colW, btnH).toNearestInt());
-    dbaVisButton.setBounds (juce::Rectangle<float> (plotX + colW,   btnY, colW, btnH).toNearestInt());
-    dbcVisButton.setBounds (juce::Rectangle<float> (plotX + colW*2, btnY, colW, btnH).toNearestInt());
-    for (int i = 0; i < 4; ++i)   // 4th column: vibration traces
-        vibVisButtons_[i].setBounds (juce::Rectangle<float> (plotX + colW * 3 + colW / 4.0f * i, btnY,
-                                                             colW / 4.0f, btnH).toNearestInt());
+    // Row 1 — SPL series (4 of 5 columns), 5th column: vibration traces
+    const float splW = plotW / 5.0f;
+    juce::ToggleButton* splButtons[] = { &splVisButton, &dbaVisButton, &dbcVisButton, &dbkVisButton };
+    for (int i = 0; i < 4; ++i)
+        splButtons[i]->setBounds (juce::Rectangle<float> (plotX + splW * (float) i, btnY, splW, btnH).toNearestInt());
+    for (int i = 0; i < 4; ++i)
+        vibVisButtons_[i].setBounds (juce::Rectangle<float> (plotX + splW * 4.0f + splW / 4.0f * (float) i, btnY,
+                                                             splW / 4.0f, btnH).toNearestInt());
 
     // Rows 2–3 — psychoacoustic and noise-rating metrics, 5 columns each
     const float row2Y   = btnY + btnH + rowGap;
@@ -662,6 +667,7 @@ void LogComponent::paint (juce::Graphics& g)
     if (splVisButton.getToggleState()) drawSeries (colPeakSPL, [] (const LogEntry& e) { return e.rmsSPL;    });
     if (dbaVisButton.getToggleState()) drawSeries (colPeakDBA, [] (const LogEntry& e) { return e.rmsDBASPL; });
     if (dbcVisButton.getToggleState()) drawSeries (colPeakDBC, [] (const LogEntry& e) { return e.rmsDBCSPL; });
+    if (dbkVisButton.getToggleState()) drawSeries (colDBK,     [] (const LogEntry& e) { return e.rmsDBKSPL; });
 
     // ---- Selected psychoacoustic metric (right axis) ----
     if (selectedMetric != PsychoMetric::Off)
