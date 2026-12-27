@@ -312,6 +312,11 @@ private:
     juce::ToggleButton dawSyncToggle { "DAW sync" };
     bool basicMode_      = true;
     int  extendedHeight_ = 900;
+    // NC / NR: last log state the band Leq was computed from
+    juce::int64 noiseRatingLastTs_    = 0;
+    size_t      noiseRatingLastCount_ = 0;
+    void updateNoiseRatings (const std::vector<LogEntry>& logEntries);
+
     int  windowWidth_    = 1800;
     int  settingsSaveTicks_ = 0;
     MonitorButton    monitorButton;

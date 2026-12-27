@@ -130,6 +130,50 @@ void MeterComponent::paint (juce::Graphics& g)
                         leqW, static_cast<int> (readoutH),
                         juce::Justification::centredLeft, false);
             curX += leqW;
+
+            // ---- NC / NR after a double-pipe separator; hidden when the row
+            //      would run into the hold-time label and FAST/SLOW buttons ----
+            const int ratingW = 110;
+            ncRect_ = nrRect_ = {};
+            if (curX + dpW + ratingW + sepW + ratingW <= getWidth() - reservedRight_)
+            {
+                g.setFont (juce::Font (juce::FontOptions().withHeight (22.0f)));
+                g.setColour (juce::Colour (0xff48484a));
+                g.drawText (juce::String::charToString (0x2016),  // ‖
+                            curX, static_cast<int> (peakReadoutY),
+                            dpW, static_cast<int> (readoutH), juce::Justification::centred, false);
+                curX += dpW;
+
+                auto ratingText = [] (const char* name, const noiserating::Result& r)
+                {
+                    using R = noiserating::Result::Range;
+                    switch (r.range)
+                    {
+                        case R::Below:   return juce::String ("<") + name + " " + juce::String (r.rating);
+                        case R::Above:   return juce::String (">") + name + " " + juce::String (r.rating);
+                        case R::InRange: return juce::String (name) + " " + juce::String (r.rating);
+                        default:         return juce::String (name) + " --";
+                    }
+                };
+                auto drawRating = [&] (const juce::String& text, juce::Rectangle<int>& hit)
+                {
+                    hit = { curX, static_cast<int> (peakReadoutY), ratingW, static_cast<int> (readoutH) };
+                    g.setFont (juce::Font (juce::FontOptions().withHeight (22.0f)));
+                    g.setColour (textSecond);
+                    g.drawText (text, hit, juce::Justification::centredLeft, false);
+                    curX += ratingW;
+                };
+
+                drawRating (ratingText ("NC", nc_), ncRect_);
+
+                g.setFont (juce::Font (juce::FontOptions().withHeight (22.0f)));
+                g.setColour (juce::Colour (0xff48484a));
+                g.drawText ("  |  ", curX, static_cast<int> (peakReadoutY),
+                            sepW, static_cast<int> (readoutH), juce::Justification::centred, false);
+                curX += sepW;
+
+                drawRating (ratingText ("NR", nr_), nrRect_);
+            }
         }
 
         // background track
@@ -565,6 +609,9 @@ juce::String MeterComponent::getTooltip()
             "    (88 dB(A) -> 4 h, 91 -> 2 h, 100 -> 15 min). 80 dB(A) threshold below\n"
             "    which exposure does not accumulate. Ceiling 140 dB(C) peak.");
 
+    if (ncRect_.contains (p)) return noiseRatingTooltip (true);
+    if (nrRect_.contains (p)) return noiseRatingTooltip (false);
+
     if (taLaermSectionRect_.contains (p))
         return juce::String (
             "TA Laerm (Technische Anleitung zum Schutz gegen Laerm)\n"
@@ -575,4 +622,45 @@ juce::String MeterComponent::getTooltip()
             "  Measured 0.5 m in front of the open window of the most affected dwelling.");
 
     return {};
+}
+
+//==============================================================================
+juce::String MeterComponent::noiseRatingTooltip (bool nc) const
+{
+    using R = noiserating::Result::Range;
+    const auto& r = nc ? nc_ : nr_;
+
+    auto bandName = [] (int b)
+    {
+        const float f = noiserating::kBandCentres[(size_t) b];
+        return f >= 1000.0f ? juce::String (f / 1000.0f, 0) + " kHz"
+                            : juce::String (f, f < 100.0f && f != std::floor (f) ? 1 : 0) + " Hz";
+    };
+
+    juce::String s = nc
+        ? "Noise Criterion (ANSI S12.2 NC curves, tangent method, 63 Hz - 8 kHz)\n"
+          "The lowest NC curve not exceeded in any octave band.\n"
+        : "Noise Rating (ISO R 1996 NR curves, 31.5 Hz - 8 kHz)\n"
+          "The lowest NR curve not exceeded in any octave band.\n";
+    s << "From the octave-band Leq over the log window.\n\n";
+
+    const char* name = nc ? "NC" : "NR";
+    switch (r.range)
+    {
+        case R::InRange: s << name << " " << r.rating << "  (" << juce::String (r.exact, 1) << ")"; break;
+        case R::Below:   s << "Below " << name << " " << r.rating << "  (" << juce::String (r.exact, 1) << ")"; break;
+        case R::Above:   s << "Above " << name << " " << r.rating << "  (" << juce::String (r.exact, 1) << ")"; break;
+        default:         s << "No data yet"; return s;
+    }
+    s << ", set by the " << bandName (r.governingBand) << " band\n";
+
+    const int first = nc ? noiserating::kNcFirstBand : 0;
+    for (int b = first; b < noiserating::kNumBands; ++b)
+    {
+        const float l = bandLeq_[(size_t) b];
+        s << "\n  " << bandName (b) << ":  "
+          << (l > -100.0f ? juce::String (l, 1) + " dB" : juce::String ("--"))
+          << (b == r.governingBand ? "   <" : "");
+    }
+    return s;
 }
