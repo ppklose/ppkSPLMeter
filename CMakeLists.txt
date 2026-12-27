@@ -323,6 +323,7 @@ if(SPLMETER_BUILD_TESTS)
         Tests/RewSequenceTests.cpp
         Tests/RewSequencerTests.cpp
         Tests/RewRunResultsTests.cpp
+        Tests/NoiseRatingTests.cpp
     )
 
     target_include_directories(SPLMeterTests PRIVATE Source)
